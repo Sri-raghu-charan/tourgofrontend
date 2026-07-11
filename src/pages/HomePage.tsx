@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import BottomNav from "../components/BottomNav";
 import { colors, radius, shadows, fontFamily, pageVariants, staggerContainer, staggerItem } from "../design/tokens";
+import { useAuthContext } from "../context/AuthContext";
 
 /* ── Inline SVG icons ── */
 const SearchIcon = () => (
@@ -53,6 +54,19 @@ const QUICK_PICKS = [
  */
 const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuthContext();
+
+  /* Derive first name — fall back to "Traveller" if no displayName set */
+  const firstName = user?.displayName
+    ? user.displayName.trim().split(" ")[0]
+    : user?.email
+    ? user.email.split("@")[0]
+    : "Traveller";
+
+  /* Time-aware greeting */
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
     <motion.div
@@ -83,7 +97,7 @@ const HomePage: React.FC = () => {
           animate="animate"
         >
           <p style={{ fontFamily: fontFamily.sans, fontSize: "0.8125rem", color: colors.textMuted, marginBottom: "4px" }}>
-            Good morning, Rahul 👋
+            {greeting}, {firstName} 👋
           </p>
           <h1 style={{ fontFamily: fontFamily.display, fontWeight: 800, fontSize: "1.625rem", color: colors.textPrimary, lineHeight: 1.2 }}>
             Where to next?

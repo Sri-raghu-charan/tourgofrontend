@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import BottomNav from "../components/BottomNav";
 import { colors, radius, shadows, fontFamily, pageVariants, staggerContainer, staggerItem } from "../design/tokens";
+import { useAuth } from "../hooks/useAuth";
 
 /* Icons */
 const ChevronIcon = () => (
@@ -64,6 +65,25 @@ const TRIPS = [
  */
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
+  const { logout, user } = useAuth();
+
+  /* ── Derive display values from Firebase user ── */
+  const displayName = user?.displayName || user?.email?.split("@")[0] || "Traveller";
+  const email       = user?.email || "";
+  const photoURL    = user?.photoURL || null;
+
+  /* Initials for the avatar fallback (up to 2 chars) */
+  const initials = displayName
+    .trim()
+    .split(" ")
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .slice(0, 2)
+    .join("");
+
+  const handleSignOut = async () => {
+    await logout();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <motion.div
@@ -99,20 +119,37 @@ const ProfilePage: React.FC = () => {
         transition={{ delay: 0.05 }}
         style={{ paddingInline: "20px", display: "flex", alignItems: "center", gap: "16px", marginBottom: "24px" }}
       >
-        <div
-          style={{
-            width: "72px", height: "72px", borderRadius: radius.full,
-            background: `linear-gradient(135deg, ${colors.blue} 0%, ${colors.orange} 100%)`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: "1.75rem", fontWeight: 700, color: "#fff",
-            flexShrink: 0, boxShadow: shadows.md,
-          }}
-        >
-          R
-        </div>
+        {/* Avatar — photo if available, otherwise initials */}
+        {photoURL ? (
+          <img
+            src={photoURL}
+            alt={displayName}
+            style={{
+              width: "72px", height: "72px", borderRadius: radius.full,
+              objectFit: "cover", flexShrink: 0, boxShadow: shadows.md,
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              width: "72px", height: "72px", borderRadius: radius.full,
+              background: `linear-gradient(135deg, ${colors.blue} 0%, ${colors.orange} 100%)`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: initials.length > 1 ? "1.4rem" : "1.75rem",
+              fontWeight: 700, color: "#fff",
+              flexShrink: 0, boxShadow: shadows.md,
+            }}
+          >
+            {initials || "T"}
+          </div>
+        )}
         <div>
-          <h2 style={{ fontFamily: fontFamily.display, fontWeight: 700, fontSize: "1.25rem", color: colors.textPrimary }}>Rahul Menon</h2>
-          <p style={{ fontFamily: fontFamily.sans, fontSize: "0.875rem", color: colors.textMuted }}>rahul@tourgo.in</p>
+          <h2 style={{ fontFamily: fontFamily.display, fontWeight: 700, fontSize: "1.25rem", color: colors.textPrimary }}>
+            {displayName}
+          </h2>
+          <p style={{ fontFamily: fontFamily.sans, fontSize: "0.875rem", color: colors.textMuted }}>
+            {email}
+          </p>
           <span style={{
             display: "inline-block", marginTop: "4px", padding: "2px 10px",
             borderRadius: radius.full, backgroundColor: colors.blueAlpha(0.1),
@@ -219,7 +256,7 @@ const ProfilePage: React.FC = () => {
           variants={staggerItem}
           whileTap={{ scale: 0.98 }}
           type="button"
-          onClick={() => navigate("/")}
+          onClick={handleSignOut}
           style={{
             width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
             padding: "14px 16px",

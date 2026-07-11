@@ -1,7 +1,14 @@
-import React, { useState } from "react";
-import { motion } from "framer-motion";
+import React, { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { type AuthError } from "firebase/auth";
 import logoPng from "../assets/logo.png";
+import {
+  signInWithEmail,
+  signInWithGoogle,
+  getAuthErrorMessage,
+} from "../hooks/useAuth";
+import { useAuthContext } from "../context/AuthContext";
 
 /* ─────────────────────────────────────────────
    Inline SVG icons — no external dependencies
@@ -235,33 +242,99 @@ type ProviderId = "google" | "facebook" | "instagram";
 
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const [username, setUsername] = useState("");
+  const { user } = useAuthContext();
+
+  /* ── Form state ── */
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
-  /* Social login loading state — which provider is authenticating */
+  /* ── Auth loading + error state ── */
+  /** True while the email/password Firebase request is in-flight */
+  const [emailLoading, setEmailLoading] = useState(false);
+  /** Which social provider is currently authenticating (or null) */
   const [socialLoading, setSocialLoading] = useState<ProviderId | null>(null);
+  /** Human-readable error to display below the form */
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  /* Existing navigation logic preserved */
-  const handleLogin = (e: React.FormEvent) => {
+  /**
+   * If Firebase already has a valid session (e.g. page refresh),
+   * skip the login page and go straight to /home.
+   */
+  useEffect(() => {
+    if (user) {
+      navigate("/home", { replace: true });
+    }
+  }, [user, navigate]);
+
+  /* ── Helpers ── */
+  const clearError = () => setAuthError(null);
+
+  /**
+   * handleLogin
+   * Real Firebase email + password authentication.
+   * Navigates to /home only after a successful sign-in.
+   * Displays a friendly error message on failure.
+   */
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigate("/home");
+    if (emailLoading || socialLoading) return;
+    clearError();
+
+    if (!email.trim()) {
+      setAuthError("Please enter your email address.");
+      return;
+    }
+    if (!password) {
+      setAuthError("Please enter your password.");
+      return;
+    }
+
+    setEmailLoading(true);
+    try {
+      await signInWithEmail(email.trim(), password);
+      /* Navigation is handled by the useEffect watching `user`.
+       * onAuthStateChanged fires → user updates in context → useEffect
+       * navigates to /home. This prevents ProtectedRoute from seeing
+       * user=null and bouncing back to /login. */
+    } catch (err) {
+      const msg = getAuthErrorMessage(err as AuthError);
+      setAuthError(msg || "Sign-in failed. Please try again.");
+    } finally {
+      setEmailLoading(false);
+    }
   };
 
   /**
    * handleSocialLogin
-   * Shows a branded loading modal, simulates the OAuth handshake delay
-   * (1.6 s), then navigates to /home — matching real OAuth UX without
-   * requiring actual provider credentials in the dev build.
+   * - Google  → real Firebase signInWithPopup
+   * - Facebook / Instagram → Coming Soon (not supported yet)
    */
-  const handleSocialLogin = (providerId: ProviderId) => {
-    if (socialLoading) return; // prevent double-tap
+  const handleSocialLogin = async (providerId: ProviderId) => {
+    if (socialLoading || emailLoading) return;
+    clearError();
+
+    if (providerId === "facebook" || providerId === "instagram") {
+      setAuthError(
+        `${providerId.charAt(0).toUpperCase() + providerId.slice(1)} login coming soon! Use email or Google for now.`
+      );
+      return;
+    }
+
+    // Google OAuth
     setSocialLoading(providerId);
-    setTimeout(() => {
+    try {
+      await signInWithGoogle();
+      /* Do NOT navigate here — onAuthStateChanged hasn't propagated yet.
+       * The useEffect watching `user` will navigate once the context
+       * confirms the signed-in user, preventing a ProtectedRoute bounce. */
+    } catch (err) {
+      const msg = getAuthErrorMessage(err as AuthError);
+      if (msg) setAuthError(msg);
+    } finally {
       setSocialLoading(null);
-      navigate("/home");
-    }, 1600);
+    }
   };
 
   return (
@@ -561,13 +634,14 @@ const LoginPage: React.FC = () => {
 
             <input
               id="login-username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              type="email"
+              value={email}
+              onChange={(e) => { setEmail(e.target.value); clearError(); }}
               onFocus={() => setFocusedField("username")}
               onBlur={() => setFocusedField(null)}
-              placeholder="Username"
-              autoComplete="username"
+              placeholder="Email address"
+              autoComplete="email"
+              disabled={emailLoading || socialLoading !== null}
               style={{
                 width: "100%",
                 height: "58px",
@@ -619,11 +693,12 @@ const LoginPage: React.FC = () => {
               id="login-password"
               type={showPassword ? "text" : "password"}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => { setPassword(e.target.value); clearError(); }}
               onFocus={() => setFocusedField("password")}
               onBlur={() => setFocusedField(null)}
               placeholder="Password"
               autoComplete="current-password"
+              disabled={emailLoading || socialLoading !== null}
               style={{
                 width: "100%",
                 height: "58px",
@@ -685,8 +760,13 @@ const LoginPage: React.FC = () => {
             id="login-submit"
             type="button"
             onClick={handleLogin}
-            whileHover={{ scale: 1.025, boxShadow: "0 8px 32px rgba(61,104,255,0.42)" }}
-            whileTap={{ scale: 0.97 }}
+            disabled={emailLoading || socialLoading !== null}
+            whileHover={
+              emailLoading || socialLoading
+                ? {}
+                : { scale: 1.025, boxShadow: "0 8px 32px rgba(61,104,255,0.42)" }
+            }
+            whileTap={emailLoading || socialLoading ? {} : { scale: 0.97 }}
             style={{
               width: "100%",
               height: "58px",
@@ -697,24 +777,138 @@ const LoginPage: React.FC = () => {
               background: "linear-gradient(90deg, #4F73FF 0%, #2D5BFF 100%)",
               border: "none",
               borderRadius: "18px",
-              cursor: "pointer",
+              cursor: emailLoading || socialLoading ? "not-allowed" : "pointer",
               boxShadow: "0 6px 24px rgba(61,104,255,0.36)",
+              opacity: emailLoading || socialLoading !== null ? 0.75 : 1,
+              transition: "opacity 0.2s ease",
             }}
           >
-            <span
-              style={{
-                fontFamily: "'Inter', sans-serif",
-                fontWeight: 700,
-                fontSize: "17px",
-                color: "#FFFFFF",
-                letterSpacing: "0.01em",
-              }}
-            >
-              Login
-            </span>
-            <ArrowRightIcon />
+            {emailLoading ? (
+              /* Spinner while email auth is in-flight */
+              <motion.svg
+                width="22"
+                height="22"
+                viewBox="0 0 22 22"
+                animate={{ rotate: 360 }}
+                transition={{ repeat: Infinity, duration: 0.8, ease: "linear" }}
+              >
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="9"
+                  stroke="rgba(255,255,255,0.4)"
+                  strokeWidth="2.5"
+                  fill="none"
+                />
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="9"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeDasharray="16 40"
+                  fill="none"
+                />
+              </motion.svg>
+            ) : (
+              <>
+                <span
+                  style={{
+                    fontFamily: "'Inter', sans-serif",
+                    fontWeight: 700,
+                    fontSize: "17px",
+                    color: "#FFFFFF",
+                    letterSpacing: "0.01em",
+                  }}
+                >
+                  Login
+                </span>
+                <ArrowRightIcon />
+              </>
+            )}
           </motion.button>
         </motion.div>
+
+        {/* ── Auth error message ── */}
+        <AnimatePresence>
+          {authError && (
+            <motion.div
+              key="auth-error"
+              initial={{ opacity: 0, y: -6, height: 0 }}
+              animate={{ opacity: 1, y: 0, height: "auto" }}
+              exit={{ opacity: 0, y: -4, height: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              style={{ overflow: "hidden" }}
+            >
+              <div
+                style={{
+                  marginTop: "12px",
+                  padding: "10px 14px",
+                  borderRadius: "12px",
+                  backgroundColor: "#FEF2F2",
+                  border: "1px solid #FECACA",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "8px",
+                }}
+              >
+                {/* Error icon */}
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  style={{ flexShrink: 0, marginTop: "1px" }}
+                >
+                  <circle cx="12" cy="12" r="10" fill="#EF4444" />
+                  <line
+                    x1="12"
+                    y1="8"
+                    x2="12"
+                    y2="13"
+                    stroke="white"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="12" cy="16.5" r="1" fill="white" />
+                </svg>
+                <p
+                  style={{
+                    fontFamily: "'Inter', sans-serif",
+                    fontSize: "13px",
+                    fontWeight: 500,
+                    color: "#B91C1C",
+                    lineHeight: 1.45,
+                    margin: 0,
+                  }}
+                >
+                  {authError}
+                </p>
+                {/* Dismiss */}
+                <button
+                  type="button"
+                  onClick={clearError}
+                  style={{
+                    marginLeft: "auto",
+                    flexShrink: 0,
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    padding: "2px",
+                    color: "#EF4444",
+                    display: "flex",
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── OR divider ── */}
         <motion.div
@@ -914,6 +1108,7 @@ const LoginPage: React.FC = () => {
           </span>
           <motion.button
             type="button"
+            onClick={() => navigate("/signup")}
             whileHover={{ x: 2 }}
             style={{
               background: "none",
