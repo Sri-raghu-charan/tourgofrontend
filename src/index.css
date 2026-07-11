@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  /* Match splash background so no flash on load */
+  background: #e4e1da;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: #1a1612;
+}
+
+/* Scrollable pages override */
+.page-scroll {
+  overflow-y: auto;
+  height: 100%;
+}
+
+/* Prevent any scrollbars during splash */
+.splash-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* GPU-accelerated compositing hint */
+.gpu-layer {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Brand design tokens */
+:root {
+  --color-bg: #e4e1da;
+  --color-bg-light: #eceae4;
+  --color-bg-dark: #d8d5cd;
+  --color-blue: #4a6fd6;
+  --color-blue-dark: #3a5bbf;
+  --color-blue-light: #6485dc;
+  --color-orange: #ff8a00;
+  --color-orange-dark: #e67a00;
+  --color-text-primary: #1a1612;
+  --color-text-secondary: #5a5550;
+  --color-text-muted: #8a8580;
+  --color-surface: rgba(255, 255, 255, 0.55);
+  --color-surface-hover: rgba(255, 255, 255, 0.75);
+  --color-border: rgba(0, 0, 0, 0.08);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-full: 9999px;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.14);
+  --shadow-blue: 0 4px 24px rgba(74, 111, 214, 0.3);
+}
+
+/* Smooth focus rings */
+:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Button base reset */
+button {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Input base reset */
+input,
+textarea {
+  font-family: inherit;
+  outline: none;
+}
+
+/* Custom scrollbar for scrollable pages */
+.page-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.page-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.page-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 2px;
+}
